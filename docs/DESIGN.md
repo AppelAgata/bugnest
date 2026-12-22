@@ -173,7 +173,7 @@ CI never calls the paid API. The API key lives only in `.env` (git-ignored) and,
 |---|---|---|
 | Unit | Vitest | Permission rules, token hashing, schema validation |
 | API | Playwright `request` | Every endpoint × every role (table-driven), error shapes, 404 vs 403 rule, optimistic locking |
-| UI | Playwright + BDD + Page Objects | Sign up, create report, AI draft review and save, share a link |
+| UI | Playwright + Page Objects | Sign up, create report, AI draft review and save, share a link (BDD is already shown in the separate `playwright-bdd-framework` repo, so plain Playwright tests are used here) |
 | Multi-session | Playwright, several browser contexts | Owner changes status, viewer sees it live; two members edit the same report (409); guest comments, member sees it live |
 | Security | Playwright API | Expired, revoked and guessed links; role escalation attempts; CSRF header missing; cookie flags |
 | Accessibility | axe | Main pages, WCAG 2.1 AA |

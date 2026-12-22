@@ -4,7 +4,7 @@
 
 A small bug-tracking workspace with an AI assistant that turns a rough bug description into a structured bug report and test cases. Built to be tested: roles, expiring share links, live updates across sessions, a REST API and an LLM feature with its own evaluation.
 
-**Status:** milestone M1 done: accounts, workspaces, roles, invites, bug reports and comments through a REST API. See the [design document](docs/DESIGN.md) for the full plan.
+**Status:** milestones M1–M2 done: accounts, workspaces, roles, invites, bug reports and comments, through a REST API and a web app. See the [design document](docs/DESIGN.md) for the full plan.
 
 ## Stack
 
@@ -55,9 +55,11 @@ npm run test:e2e       # starts the API and the web app, then runs Playwright
 | Unit and integration | `apps/api/test` (Vitest) | Role ranking, login limiter, cookie flags, hashed tokens and passwords, CSRF, security headers, OpenAPI |
 | API | `e2e/api` (Playwright) | Registration, login, logout, lockout, invites, roles, reports, comments, optimistic locking |
 | Permission matrix | `e2e/api/permissions.spec.ts` | 12 actions × 5 callers (owner, member, viewer, outsider, anonymous) |
-| UI | `e2e/ui` (Playwright) | Smoke test of the web app |
+| UI | `e2e/ui` (Playwright, Page Objects) | Sign up, login redirects, reports, comments, what each role sees, deleting |
+| Multi-session | `e2e/ui/multi-session.spec.ts` | Owner invites, teammate joins from a second browser; two people edit the same report and the second gets a conflict warning |
+| Accessibility | `e2e/ui/a11y.spec.ts` | axe, WCAG 2.1 AA, on the login, workspace and report pages |
 
-Every API test creates its own users and workspace, so tests run in parallel and in any order.
+Every test creates its own users and workspace through the API, so tests run in parallel and in any order. UI tests seed data with `page.request`, which shares cookies with the page, so the seeded user is already logged in.
 
 ## Decisions so far
 
@@ -68,6 +70,7 @@ Every API test creates its own users and workspace, so tests run in parallel and
 - **Session cookie, not JWT.** The cookie is `HttpOnly` and `SameSite=Lax`, and only a SHA-256 hash of the session id is stored. Logging out deletes the session on the server, so an old cookie stops working.
 - **CSRF header.** Every state-changing request must send `X-Requested-With: bugnest`. A cross-site form cannot add that header.
 - **Optimistic locking.** Each report has a `version`. An update with an old version returns 409, so two people editing at once cannot overwrite each other without noticing.
+- **Joining needs a click.** Opening an invite link changes nothing; the user presses "Join workspace". A GET request never changes data.
 - **Login lockout.** After 5 failed logins for an email within 15 minutes, login is refused with 429. A wrong password and an unknown email return the same answer.
 
 ## License
