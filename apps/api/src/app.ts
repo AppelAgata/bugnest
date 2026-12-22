@@ -1,20 +1,95 @@
+import cookie from "@fastify/cookie";
+import helmet from "@fastify/helmet";
+import swagger from "@fastify/swagger";
+import swaggerUi from "@fastify/swagger-ui";
+import { CSRF_HEADER, CSRF_HEADER_VALUE, HealthResponse, type ApiError } from "@bugnest/shared";
 import Fastify, { type FastifyServerOptions } from "fastify";
-import type { ApiError, HealthResponse } from "@bugnest/shared";
+import {
+  hasZodFastifySchemaValidationErrors,
+  isResponseSerializationError,
+  jsonSchemaTransform,
+  serializerCompiler,
+  validatorCompiler,
+  type ZodTypeProvider,
+} from "fastify-type-provider-zod";
+import { loadUser } from "./auth.js";
 import type { Db } from "./db.js";
+import { HttpError } from "./errors.js";
+import { authRoutes } from "./routes/auth.js";
+import { reportRoutes } from "./routes/reports.js";
+import { workspaceRoutes } from "./routes/workspaces.js";
+import { LoginLimiter } from "./security/login-limiter.js";
 
-export const VERSION = "0.0.0";
+export const VERSION = "0.1.0";
 
-export function buildApp(db: Db, opts: FastifyServerOptions = {}) {
-  const app = Fastify(opts);
+export type AppOptions = FastifyServerOptions & {
+  /** Set the Secure flag on the session cookie. On by default in production. */
+  secureCookies?: boolean;
+  loginLimiter?: LoginLimiter;
+};
 
-  app.get("/api/health", async (): Promise<HealthResponse> => {
-    let database: HealthResponse["database"] = "ok";
-    try {
-      await db.$queryRaw`SELECT 1`;
-    } catch {
-      database = "error";
+const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
+
+export async function buildApp(db: Db, opts: AppOptions = {}) {
+  const { secureCookies = process.env.NODE_ENV === "production", loginLimiter = new LoginLimiter(), ...fastifyOpts } =
+    opts;
+  const app = Fastify(fastifyOpts).withTypeProvider<ZodTypeProvider>();
+
+  app.setValidatorCompiler(validatorCompiler);
+  app.setSerializerCompiler(serializerCompiler);
+
+  await app.register(helmet);
+  await app.register(cookie);
+  await app.register(swagger, {
+    openapi: {
+      info: { title: "BugNest API", version: VERSION },
+      components: {
+        securitySchemes: { session: { type: "apiKey", in: "cookie", name: "bugnest_sid" } },
+      },
+    },
+    transform: jsonSchemaTransform,
+  });
+  await app.register(swaggerUi, { routePrefix: "/api/docs", staticCSP: true });
+
+  app.decorateRequest("user", null);
+
+  // CSRF: browsers cannot add a custom header to a cross-site form post, so requiring one
+  // on every state-changing request blocks CSRF together with the SameSite=Lax cookie.
+  app.addHook("onRequest", async (request) => {
+    if (SAFE_METHODS.has(request.method) || !request.url.startsWith("/api/")) return;
+    if (request.headers[CSRF_HEADER] !== CSRF_HEADER_VALUE) {
+      throw new HttpError(403, "csrf_header_missing", `Send the ${CSRF_HEADER}: ${CSRF_HEADER_VALUE} header`);
     }
-    return { status: "ok", database, version: VERSION };
+  });
+
+  app.addHook("preHandler", async (request) => {
+    request.user = await loadUser(db, request);
+  });
+
+  app.setErrorHandler((err, request, reply) => {
+    const send = (status: number, error: ApiError["error"]) => reply.code(status).send({ error });
+
+    if (err instanceof HttpError) {
+      return send(err.statusCode, { code: err.code, message: err.message, details: err.details });
+    }
+    if (hasZodFastifySchemaValidationErrors(err)) {
+      return send(400, {
+        code: "validation_error",
+        message: "The request does not match the schema",
+        details: err.validation.map((v) => ({ path: v.instancePath, message: v.message })),
+      });
+    }
+    if (isResponseSerializationError(err)) {
+      request.log.error({ err }, "response does not match its schema");
+      return send(500, { code: "internal_error", message: "Something went wrong" });
+    }
+    const status = (err as { statusCode?: number }).statusCode;
+    const message = err instanceof Error ? err.message : "Bad request";
+    if (status && status >= 400 && status < 500) {
+      return send(status, { code: "validation_error", message });
+    }
+    request.log.error({ err }, "unhandled error");
+    return send(500, { code: "internal_error", message: "Something went wrong" });
   });
 
   app.setNotFoundHandler((request, reply) => {
@@ -23,6 +98,27 @@ export function buildApp(db: Db, opts: FastifyServerOptions = {}) {
     };
     return reply.code(404).send(body);
   });
+
+  app.get(
+    "/api/health",
+    { schema: { tags: ["system"], response: { 200: HealthResponse } } },
+    async () => {
+      let database: HealthResponse["database"] = "ok";
+      try {
+        await db.$queryRaw`SELECT 1`;
+      } catch {
+        database = "error";
+      }
+      return { status: "ok" as const, database, version: VERSION };
+    },
+  );
+
+  app.get("/api/openapi.json", { schema: { hide: true } }, async () => app.swagger());
+
+  const cookieOpts = { secure: secureCookies };
+  await app.register(authRoutes, { prefix: "/api", db, limiter: loginLimiter, cookie: cookieOpts });
+  await app.register(workspaceRoutes, { prefix: "/api", db });
+  await app.register(reportRoutes, { prefix: "/api", db });
 
   return app;
 }

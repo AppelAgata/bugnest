@@ -2,7 +2,7 @@ import { buildApp } from "./app.js";
 import { createDb } from "./db.js";
 
 const db = createDb();
-const app = buildApp(db, { logger: true });
+const app = await buildApp(db, { logger: true });
 const port = Number(process.env.PORT ?? 3000);
 
 const shutdown = async () => {

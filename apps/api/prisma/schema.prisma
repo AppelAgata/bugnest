@@ -1,5 +1,5 @@
-// M0: only the User table, to prove migrations and the client work.
-// The full model from docs/DESIGN.md arrives in M1.
+// Data model, see docs/DESIGN.md section 6.
+// SQLite has no enums, so roles and statuses are strings validated by zod in packages/shared.
 
 generator client {
   provider = "prisma-client"
@@ -11,9 +11,100 @@ datasource db {
 }
 
 model User {
-  id           String   @id @default(cuid())
-  email        String   @unique
+  id           String       @id @default(cuid())
+  email        String       @unique
   passwordHash String
   name         String
-  createdAt    DateTime @default(now())
+  createdAt    DateTime     @default(now())
+  sessions     Session[]
+  memberships  Membership[]
+  reports      Report[]     @relation("ReportCreatedBy")
+  assigned     Report[]     @relation("ReportAssignee")
+  comments     Comment[]
+  invites      Invite[]
+}
+
+/// Session id is never stored: only its SHA-256 hash.
+model Session {
+  id        String   @id @default(cuid())
+  tokenHash String   @unique
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+}
+
+model Workspace {
+  id          String       @id @default(cuid())
+  name        String
+  createdAt   DateTime     @default(now())
+  memberships Membership[]
+  invites     Invite[]
+  reports     Report[]
+}
+
+model Membership {
+  userId      String
+  workspaceId String
+  role        String // owner | member | viewer
+  createdAt   DateTime  @default(now())
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@id([userId, workspaceId])
+  @@index([workspaceId])
+}
+
+model Invite {
+  id          String    @id @default(cuid())
+  workspaceId String
+  email       String
+  role        String // member | viewer
+  tokenHash   String    @unique
+  expiresAt   DateTime
+  usedAt      DateTime?
+  createdById String
+  createdAt   DateTime  @default(now())
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  createdBy   User      @relation(fields: [createdById], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId])
+}
+
+model Report {
+  id          String    @id @default(cuid())
+  workspaceId String
+  title       String
+  steps       String // JSON array of strings
+  expected    String
+  actual      String
+  severity    String // critical | major | minor | trivial
+  priority    String // high | medium | low
+  environment String?
+  status      String    @default("open")
+  assigneeId  String?
+  createdById String
+  version     Int       @default(1)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  assignee    User?     @relation("ReportAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+  createdBy   User      @relation("ReportCreatedBy", fields: [createdById], references: [id], onDelete: Cascade)
+  comments    Comment[]
+
+  @@index([workspaceId, status])
+}
+
+model Comment {
+  id        String   @id @default(cuid())
+  reportId  String
+  authorId  String?
+  body      String
+  createdAt DateTime @default(now())
+  report    Report   @relation(fields: [reportId], references: [id], onDelete: Cascade)
+  author    User?    @relation(fields: [authorId], references: [id], onDelete: SetNull)
+
+  @@index([reportId])
 }
