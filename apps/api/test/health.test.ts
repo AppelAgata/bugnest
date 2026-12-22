@@ -1,28 +1,34 @@
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ApiError, HealthResponse } from "@bugnest/shared";
-import { buildApp } from "../src/app.js";
-import { createDb } from "../src/db.js";
+import { createTestApp } from "./helpers.js";
 
-describe("GET /api/health", () => {
-  const db = createDb("file::memory:");
-  const app = buildApp(db);
+describe("system endpoints", () => {
+  let t: Awaited<ReturnType<typeof createTestApp>>;
+  beforeAll(async () => (t = await createTestApp()));
+  afterAll(() => t.close());
 
-  afterAll(async () => {
-    await app.close();
-    await db.$disconnect();
-  });
-
-  it("returns ok with a reachable database", async () => {
-    const res = await app.inject({ method: "GET", url: "/api/health" });
+  it("GET /api/health returns ok with a reachable database", async () => {
+    const res = await t.app.inject({ method: "GET", url: "/api/health" });
 
     expect(res.statusCode).toBe(200);
     expect(HealthResponse.parse(res.json())).toMatchObject({ status: "ok", database: "ok" });
   });
 
-  it("returns the shared error shape for unknown routes", async () => {
-    const res = await app.inject({ method: "GET", url: "/api/nope" });
+  it("unknown routes return the shared error shape", async () => {
+    const res = await t.app.inject({ method: "GET", url: "/api/nope" });
 
     expect(res.statusCode).toBe(404);
     expect(ApiError.parse(res.json()).error.code).toBe("not_found");
+  });
+
+  it("GET /api/openapi.json describes the main endpoints", async () => {
+    const res = await t.app.inject({ method: "GET", url: "/api/openapi.json" });
+    const doc = res.json() as { openapi: string; paths: Record<string, unknown> };
+
+    expect(res.statusCode).toBe(200);
+    expect(doc.openapi).toMatch(/^3\./);
+    expect(Object.keys(doc.paths)).toEqual(
+      expect.arrayContaining(["/api/auth/login", "/api/workspaces/{workspaceId}/reports", "/api/reports/{reportId}"]),
+    );
   });
 });
