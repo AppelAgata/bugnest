@@ -1,0 +1,19 @@
+// M0: only the User table, to prove migrations and the client work.
+// The full model from docs/DESIGN.md arrives in M1.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String
+  name         String
+  createdAt    DateTime @default(now())
+}
