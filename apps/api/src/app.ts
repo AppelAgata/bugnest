@@ -15,7 +15,9 @@ import {
 import { loadUser } from "./auth.js";
 import type { Db } from "./db.js";
 import { HttpError } from "./errors.js";
+import { EventBus } from "./events.js";
 import { authRoutes } from "./routes/auth.js";
+import { eventRoutes } from "./routes/events.js";
 import { reportRoutes } from "./routes/reports.js";
 import { shareRoutes } from "./routes/share.js";
 import { workspaceRoutes } from "./routes/workspaces.js";
@@ -30,14 +32,19 @@ export type AppOptions = FastifyServerOptions & {
   loginLimiter?: LoginLimiter;
   /** Guest comments allowed per share link. Default: 20 per hour. */
   guestCommentLimiter?: RateLimiter;
+  bus?: EventBus;
 };
 
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
 export async function buildApp(db: Db, opts: AppOptions = {}) {
-  const { secureCookies = process.env.NODE_ENV === "production", loginLimiter = new LoginLimiter(), guestCommentLimiter = new RateLimiter(20, 60 * 60 * 1000), ...fastifyOpts } =
+  const { secureCookies = process.env.NODE_ENV === "production", loginLimiter = new LoginLimiter(), guestCommentLimiter = new RateLimiter(20, 60 * 60 * 1000),
+    bus = new EventBus(),
+    ...fastifyOpts
+  } =
     opts;
-  const app = Fastify(fastifyOpts).withTypeProvider<ZodTypeProvider>();
+  // Live-update streams never go idle, so close them instead of waiting on shutdown.
+  const app = Fastify({ forceCloseConnections: true, ...fastifyOpts }).withTypeProvider<ZodTypeProvider>();
 
   app.setValidatorCompiler(validatorCompiler);
   app.setSerializerCompiler(serializerCompiler);
@@ -121,9 +128,10 @@ export async function buildApp(db: Db, opts: AppOptions = {}) {
 
   const cookieOpts = { secure: secureCookies };
   await app.register(authRoutes, { prefix: "/api", db, limiter: loginLimiter, cookie: cookieOpts });
-  await app.register(workspaceRoutes, { prefix: "/api", db });
-  await app.register(reportRoutes, { prefix: "/api", db });
-  await app.register(shareRoutes, { prefix: "/api", db, guestCommentLimiter });
+  await app.register(workspaceRoutes, { prefix: "/api", db, bus });
+  await app.register(reportRoutes, { prefix: "/api", db, bus });
+  await app.register(shareRoutes, { prefix: "/api", db, bus, guestCommentLimiter });
+  await app.register(eventRoutes, { prefix: "/api", db, bus });
 
   return app;
 }

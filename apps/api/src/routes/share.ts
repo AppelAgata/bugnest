@@ -13,6 +13,7 @@ import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import { z } from "zod";
 import { requireUser } from "../auth.js";
 import type { Db } from "../db.js";
+import type { EventBus } from "../events.js";
 import { HttpError, forbidden, notFound } from "../errors.js";
 import { reportInclude, shareLinkState, toShareLink, toSharedComment, toSharedReport } from "../mappers.js";
 import { requireReportRole } from "../permissions.js";
@@ -31,9 +32,9 @@ function noStore(reply: FastifyReply) {
   reply.header("referrer-policy", "no-referrer");
 }
 
-type Opts = { db: Db; guestCommentLimiter: RateLimiter };
+type Opts = { db: Db; bus: EventBus; guestCommentLimiter: RateLimiter };
 
-export const shareRoutes: FastifyPluginAsyncZod<Opts> = async (app, { db, guestCommentLimiter }) => {
+export const shareRoutes: FastifyPluginAsyncZod<Opts> = async (app, { db, bus, guestCommentLimiter }) => {
   // ----- Members manage links -----
 
   app.post(
@@ -99,6 +100,7 @@ export const shareRoutes: FastifyPluginAsyncZod<Opts> = async (app, { db, guestC
       if (!link) throw notFound("Share link");
       if (!link.revokedAt) {
         await db.shareLink.update({ where: { id: link.id }, data: { revokedAt: new Date() } });
+        bus.publish({ kind: "link.revoked", linkId: link.id });
       }
       return reply.code(204).send(null);
     },
@@ -155,6 +157,7 @@ export const shareRoutes: FastifyPluginAsyncZod<Opts> = async (app, { db, guestC
         data: { reportId: link.reportId, guestName: request.body.guestName, body: request.body.body },
         include: commentAuthor,
       });
+      bus.publish({ kind: "comment.created", reportId: comment.reportId, commentId: comment.id });
       return reply.code(201).send(toSharedComment(comment));
     },
   );

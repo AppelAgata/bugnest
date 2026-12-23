@@ -11,6 +11,8 @@ export class ReportPage {
   readonly conflictWarning: Locator;
   readonly editButton: Locator;
   readonly deleteButton: Locator;
+  readonly liveStatus: Locator;
+  readonly goneMessage: Locator;
 
   constructor(private readonly page: Page) {
     this.title = page.getByRole("heading", { level: 1 });
@@ -22,10 +24,14 @@ export class ReportPage {
     this.conflictWarning = page.getByRole("alert").filter({ hasText: "Someone else changed this report" });
     this.editButton = page.getByRole("button", { name: "Edit report" });
     this.deleteButton = page.getByRole("button", { name: "Delete report" });
+    this.liveStatus = page.getByTestId("live-status");
+    this.goneMessage = page.getByRole("alert");
   }
 
+  /** Opens the report and waits until live updates are connected. */
   async goto(reportId: string) {
     await this.page.goto(`/reports/${reportId}`);
+    await this.liveStatus.filter({ hasText: "Live" }).waitFor();
   }
 
   /** The value shown in the details list next to a label, e.g. "Severity". */

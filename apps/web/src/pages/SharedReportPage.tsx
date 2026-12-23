@@ -1,25 +1,45 @@
+import { SharedStreamEvent } from "@bugnest/shared";
 import { useState, type FormEvent } from "react";
 import { useParams } from "react-router";
 import { api, ApiRequestError } from "../api";
 import { ErrorMessage } from "../components/ErrorMessage";
 import { PRIORITY_LABEL, SEVERITY_LABEL, StatusBadge } from "../components/Labels";
+import { LiveBadge, useEventStream } from "../useEventStream";
 import { useLoad } from "../useLoad";
+
+const STREAM_TYPES = ["ready", "report.updated", "comment.created", "link.closed"] as const;
 
 /** Public page for a share link. Works without an account. */
 export function SharedReportPage() {
   const { token = "" } = useParams();
-  const [state, reload] = useLoad(() => api.shared(token), [token]);
+  const [state, reload, setState] = useLoad(() => api.shared(token), [token]);
+  const [closed, setClosed] = useState(false);
+
+  const live = useEventStream(`/api/shared/${encodeURIComponent(token)}/events`, STREAM_TYPES, SharedStreamEvent, (event) => {
+    if (event.type === "link.closed") {
+      setClosed(true);
+      return "close";
+    }
+    setState((prev) => {
+      if (prev.status !== "ready") return prev;
+      if (event.type === "report.updated") return { status: "ready", data: { ...prev.data, report: event.report } };
+      if (event.type === "comment.created" && !prev.data.comments.some((c) => c.id === event.comment.id)) {
+        return { status: "ready", data: { ...prev.data, comments: [...prev.data.comments, event.comment] } };
+      }
+      return prev;
+    });
+  });
 
   if (state.status === "loading") return <p>Loading…</p>;
-  if (state.status === "error") {
-    const gone = state.error instanceof ApiRequestError && state.error.status === 404;
+  if (closed || state.status === "error") {
+    const gone = closed || (state.status === "error" && state.error instanceof ApiRequestError && state.error.status === 404);
     return (
       <section className="card narrow stack">
         <h1>Link not available</h1>
         {gone ? (
           <p role="alert">This link has expired, was revoked, or never existed. Ask the person who sent it for a new one.</p>
         ) : (
-          <ErrorMessage error={state.error} />
+          <ErrorMessage error={state.status === "error" ? state.error : null} />
         )}
       </section>
     );
@@ -33,7 +53,10 @@ export function SharedReportPage() {
       </p>
       <div className="row spread">
         <h1>{report.title}</h1>
-        <StatusBadge status={report.status} />
+        <span className="row">
+          <StatusBadge status={report.status} />
+          <LiveBadge status={live} />
+        </span>
       </div>
       <dl className="card details">
         <dt>Steps to reproduce</dt>

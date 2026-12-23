@@ -11,6 +11,7 @@ import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import { z } from "zod";
 import { requireUser } from "../auth.js";
 import type { Db } from "../db.js";
+import type { EventBus } from "../events.js";
 import { HttpError, forbidden, notFound } from "../errors.js";
 import { toMember, toWorkspace } from "../mappers.js";
 import { requireRole } from "../permissions.js";
@@ -21,7 +22,7 @@ const WorkspaceParams = z.object({ workspaceId: z.string() });
 const MemberParams = WorkspaceParams.extend({ userId: z.string() });
 const errors = { 400: ApiError, 401: ApiError, 403: ApiError, 404: ApiError, 409: ApiError };
 
-export const workspaceRoutes: FastifyPluginAsyncZod<{ db: Db }> = async (app, { db }) => {
+export const workspaceRoutes: FastifyPluginAsyncZod<{ db: Db; bus: EventBus }> = async (app, { db, bus }) => {
   app.post(
     "/workspaces",
     { schema: { tags: ["workspaces"], body: WorkspaceInput, response: { 201: Workspace, ...errors } } },
@@ -100,6 +101,7 @@ export const workspaceRoutes: FastifyPluginAsyncZod<{ db: Db }> = async (app, { 
         data: { role: request.body.role },
         include: { user: true },
       });
+      bus.publish({ kind: "membership.changed", workspaceId, userId });
       return toMember(updated);
     },
   );
@@ -118,6 +120,7 @@ export const workspaceRoutes: FastifyPluginAsyncZod<{ db: Db }> = async (app, { 
       await assertNotLastOwner(workspaceId, userId);
 
       await db.membership.delete({ where: { userId_workspaceId: { userId, workspaceId } } });
+      bus.publish({ kind: "membership.changed", workspaceId, userId });
       return reply.code(204).send(null);
     },
   );

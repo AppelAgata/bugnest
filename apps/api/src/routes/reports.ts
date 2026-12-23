@@ -11,6 +11,7 @@ import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import { z } from "zod";
 import { requireUser } from "../auth.js";
 import type { Db } from "../db.js";
+import type { EventBus } from "../events.js";
 import { HttpError } from "../errors.js";
 import { reportInclude, toComment, toReport } from "../mappers.js";
 import { requireReportRole, requireRole } from "../permissions.js";
@@ -19,7 +20,7 @@ const WorkspaceParams = z.object({ workspaceId: z.string() });
 const ReportParams = z.object({ reportId: z.string() });
 const errors = { 400: ApiError, 401: ApiError, 403: ApiError, 404: ApiError, 409: ApiError };
 
-export const reportRoutes: FastifyPluginAsyncZod<{ db: Db }> = async (app, { db }) => {
+export const reportRoutes: FastifyPluginAsyncZod<{ db: Db; bus: EventBus }> = async (app, { db, bus }) => {
   app.get(
     "/workspaces/:workspaceId/reports",
     {
@@ -125,6 +126,7 @@ export const reportRoutes: FastifyPluginAsyncZod<{ db: Db }> = async (app, { db 
       }
 
       const updated = await db.report.findUniqueOrThrow({ where: { id: report.id }, include: reportInclude });
+      bus.publish({ kind: "report.updated", reportId: report.id });
       return toReport(updated);
     },
   );
@@ -136,6 +138,7 @@ export const reportRoutes: FastifyPluginAsyncZod<{ db: Db }> = async (app, { db 
       const user = requireUser(request);
       await requireReportRole(db, user.id, request.params.reportId, "owner");
       await db.report.delete({ where: { id: request.params.reportId } });
+      bus.publish({ kind: "report.deleted", reportId: request.params.reportId });
       return reply.code(204).send(null);
     },
   );
@@ -172,6 +175,7 @@ export const reportRoutes: FastifyPluginAsyncZod<{ db: Db }> = async (app, { db 
         data: { reportId: request.params.reportId, authorId: user.id, body: request.body.body },
         include: { author: { select: { id: true, name: true } } },
       });
+      bus.publish({ kind: "comment.created", reportId: comment.reportId, commentId: comment.id });
       return reply.code(201).send(toComment(comment));
     },
   );
