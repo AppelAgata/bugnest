@@ -1,4 +1,6 @@
 import {
+  AiDraft,
+  AiStatus,
   ApiError,
   Comment,
   CreatedInvite,
@@ -13,6 +15,7 @@ import {
   Report,
   User,
   Workspace,
+  type AiDraftInput,
   type CommentInput,
   type GuestCommentInput,
   type ShareLinkInput,
@@ -99,6 +102,10 @@ export const api = {
   comments: (reportId: string) => request("GET", `/api/reports/${reportId}/comments`, z.array(Comment)),
   addComment: (reportId: string, input: CommentInput) =>
     request("POST", `/api/reports/${reportId}/comments`, Comment, input),
+
+  aiStatus: () => request("GET", "/api/ai/status", AiStatus),
+  createAiDraft: (workspaceId: string, input: AiDraftInput) =>
+    request("POST", `/api/workspaces/${workspaceId}/ai/drafts`, AiDraft, input),
 
   shareLinks: (reportId: string) => request("GET", `/api/reports/${reportId}/share-links`, z.array(ShareLink)),
   createShareLink: (reportId: string, input: ShareLinkInput) =>

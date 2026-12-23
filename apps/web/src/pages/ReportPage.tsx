@@ -6,6 +6,7 @@ import { ErrorMessage } from "../components/ErrorMessage";
 import { PRIORITY_LABEL, SEVERITY_LABEL, STATUS_LABEL, StatusBadge } from "../components/Labels";
 import { ReportForm } from "../components/ReportForm";
 import { ShareLinks } from "../components/ShareLinks";
+import { TestCaseList } from "../components/TestCases";
 import { LiveBadge, useEventStream } from "../useEventStream";
 import { useLoad } from "../useLoad";
 
@@ -101,6 +102,7 @@ export function ReportPage() {
         <h1>{report.title}</h1>
         <span className="row">
           <StatusBadge status={report.status} />
+          {report.fromAiDraft && <span className="badge">AI draft</span>}
           <LiveBadge status={live} />
         </span>
       </div>
@@ -169,6 +171,12 @@ export function ReportPage() {
         <ReportDetails report={report} />
       )}
 
+      {report.testCases.length > 0 && (
+        <section className="card stack" aria-labelledby="tc-heading">
+          <h2 id="tc-heading">Test cases</h2>
+          <TestCaseList testCases={report.testCases} />
+        </section>
+      )}
       {canEdit && <ShareLinks reportId={report.id} />}
       <Comments reportId={report.id} canComment={canEdit} refreshKey={commentsKey} />
     </article>

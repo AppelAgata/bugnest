@@ -6,6 +6,7 @@ import type {
   ShareLink,
   SharedComment,
   SharedReport,
+  TestCase,
   User,
   Workspace,
 } from "@bugnest/shared";
@@ -53,7 +54,27 @@ export type ReportRow = {
   updatedAt: Date;
   assignee: UserRefRow | null;
   createdBy: UserRefRow;
+  aiDraftId: string | null;
+  testCases: TestCaseRow[];
 };
+
+type TestCaseRow = {
+  id: string;
+  title: string;
+  preconditions: string | null;
+  steps: string;
+  expected: string;
+  type: string;
+};
+
+const toTestCase = (t: TestCaseRow): TestCase => ({
+  id: t.id,
+  title: t.title,
+  preconditions: t.preconditions,
+  steps: JSON.parse(t.steps) as string[],
+  expected: t.expected,
+  type: t.type as TestCase["type"],
+});
 
 export const toReport = (r: ReportRow): Report => ({
   id: r.id,
@@ -68,6 +89,8 @@ export const toReport = (r: ReportRow): Report => ({
   status: r.status as Report["status"],
   assignee: r.assignee ? ref(r.assignee) : null,
   createdBy: ref(r.createdBy),
+  testCases: r.testCases.map(toTestCase),
+  fromAiDraft: r.aiDraftId !== null,
   version: r.version,
   createdAt: r.createdAt.toISOString(),
   updatedAt: r.updatedAt.toISOString(),
@@ -77,6 +100,7 @@ export const toReport = (r: ReportRow): Report => ({
 export const reportInclude = {
   assignee: { select: { id: true, name: true } },
   createdBy: { select: { id: true, name: true } },
+  testCases: { orderBy: { position: "asc" } },
 } as const;
 
 type CommentRow = {

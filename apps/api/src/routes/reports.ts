@@ -55,15 +55,29 @@ export const reportRoutes: FastifyPluginAsyncZod<{ db: Db; bus: EventBus }> = as
     },
     async (request, reply) => {
       const user = requireUser(request);
-      await requireRole(db, user.id, request.params.workspaceId, "member");
-      const { steps, environment, ...rest } = request.body;
+      const { workspaceId } = request.params;
+      await requireRole(db, user.id, workspaceId, "member");
+      const { steps, environment, testCases = [], aiDraftId, ...rest } = request.body;
+
+      if (aiDraftId) {
+        // A draft can be used once, only in its own workspace, and only if it succeeded.
+        const draft = await db.aiDraft.findUnique({ where: { id: aiDraftId }, include: { report: true } });
+        if (!draft || draft.workspaceId !== workspaceId || !draft.output || draft.report) {
+          throw new HttpError(400, "validation_error", "This AI draft cannot be used");
+        }
+      }
+
       const report = await db.report.create({
         data: {
           ...rest,
           steps: JSON.stringify(steps),
           environment: environment ?? null,
-          workspaceId: request.params.workspaceId,
+          workspaceId,
           createdById: user.id,
+          aiDraftId: aiDraftId ?? null,
+          testCases: {
+            create: testCases.map((t, position) => ({ ...t, steps: JSON.stringify(t.steps), position })),
+          },
         },
         include: reportInclude,
       });
