@@ -1,4 +1,14 @@
-import type { Comment, Member, Report, Role, User, Workspace } from "@bugnest/shared";
+import type {
+  Comment,
+  Member,
+  Report,
+  Role,
+  ShareLink,
+  SharedComment,
+  SharedReport,
+  User,
+  Workspace,
+} from "@bugnest/shared";
 
 type UserRow = { id: string; email: string; name: string; createdAt: Date };
 type UserRefRow = { id: string; name: string };
@@ -69,16 +79,68 @@ export const reportInclude = {
   createdBy: { select: { id: true, name: true } },
 } as const;
 
-export const toComment = (c: {
+type CommentRow = {
   id: string;
   reportId: string;
   body: string;
+  guestName: string | null;
   createdAt: Date;
   author: UserRefRow | null;
-}): Comment => ({
+};
+
+export const toComment = (c: CommentRow): Comment => ({
   id: c.id,
   reportId: c.reportId,
   author: c.author ? ref(c.author) : null,
+  guestName: c.guestName,
   body: c.body,
   createdAt: c.createdAt.toISOString(),
+});
+
+export const toSharedReport = (r: ReportRow): SharedReport => {
+  const full = toReport(r);
+  return {
+    title: full.title,
+    steps: full.steps,
+    expected: full.expected,
+    actual: full.actual,
+    severity: full.severity,
+    priority: full.priority,
+    environment: full.environment,
+    status: full.status,
+    createdAt: full.createdAt,
+    updatedAt: full.updatedAt,
+  };
+};
+
+export const toSharedComment = (c: CommentRow): SharedComment => ({
+  id: c.id,
+  authorName: c.author?.name ?? c.guestName ?? "Deleted user",
+  isGuest: !c.author && !!c.guestName,
+  body: c.body,
+  createdAt: c.createdAt.toISOString(),
+});
+
+type ShareLinkRow = {
+  id: string;
+  reportId: string;
+  permission: string;
+  expiresAt: Date;
+  revokedAt: Date | null;
+  createdAt: Date;
+  createdBy: UserRefRow;
+};
+
+export const shareLinkState = (l: { expiresAt: Date; revokedAt: Date | null }, now = Date.now()) =>
+  l.revokedAt ? "revoked" : l.expiresAt.getTime() <= now ? "expired" : "active";
+
+export const toShareLink = (l: ShareLinkRow): ShareLink => ({
+  id: l.id,
+  reportId: l.reportId,
+  permission: l.permission as ShareLink["permission"],
+  state: shareLinkState(l),
+  expiresAt: l.expiresAt.toISOString(),
+  revokedAt: l.revokedAt?.toISOString() ?? null,
+  createdBy: ref(l.createdBy),
+  createdAt: l.createdAt.toISOString(),
 });

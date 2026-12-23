@@ -22,6 +22,7 @@ model User {
   assigned     Report[]     @relation("ReportAssignee")
   comments     Comment[]
   invites      Invite[]
+  shareLinks   ShareLink[]
 }
 
 /// Session id is never stored: only its SHA-256 hash.
@@ -93,6 +94,7 @@ model Report {
   assignee    User?     @relation("ReportAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
   createdBy   User      @relation("ReportCreatedBy", fields: [createdById], references: [id], onDelete: Cascade)
   comments    Comment[]
+  shareLinks  ShareLink[]
 
   @@index([workspaceId, status])
 }
@@ -101,10 +103,29 @@ model Comment {
   id        String   @id @default(cuid())
   reportId  String
   authorId  String?
+  /// Set for comments written through a share link (no account).
+  guestName String?
   body      String
   createdAt DateTime @default(now())
   report    Report   @relation(fields: [reportId], references: [id], onDelete: Cascade)
   author    User?    @relation(fields: [authorId], references: [id], onDelete: SetNull)
+
+  @@index([reportId])
+}
+
+/// A link that gives people without an account access to one report.
+/// Only the SHA-256 hash of the token is stored.
+model ShareLink {
+  id          String    @id @default(cuid())
+  reportId    String
+  tokenHash   String    @unique
+  permission  String // view | comment
+  expiresAt   DateTime
+  revokedAt   DateTime?
+  createdById String
+  createdAt   DateTime  @default(now())
+  report      Report    @relation(fields: [reportId], references: [id], onDelete: Cascade)
+  createdBy   User      @relation(fields: [createdById], references: [id], onDelete: Cascade)
 
   @@index([reportId])
 }

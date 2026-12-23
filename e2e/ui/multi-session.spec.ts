@@ -61,11 +61,12 @@ test("two people change the same report: the second one is told and nothing is o
   await ownerView.goto(report.id);
   await memberView.goto(report.id);
 
-  await ownerView.setStatus("fixed");
-  await expect(ownerView.status).toHaveValue("fixed");
+  const saved = await ownerView.setStatus("fixed");
+  expect(saved.status()).toBe(200);
 
   // The member still sees version 1 and tries another change.
-  await memberView.setStatus("wont_fix");
+  const refused = await memberView.setStatus("wont_fix");
+  expect(refused.status()).toBe(409);
   await expect(memberView.conflictWarning).toBeVisible();
 
   await member.page.getByRole("button", { name: "Reload report" }).click();

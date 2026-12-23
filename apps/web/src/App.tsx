@@ -5,6 +5,7 @@ import { AuthProvider, useAuth } from "./auth";
 import { AcceptInvitePage } from "./pages/AcceptInvitePage";
 import { LoginPage, RegisterPage } from "./pages/AuthPages";
 import { ReportPage } from "./pages/ReportPage";
+import { SharedReportPage } from "./pages/SharedReportPage";
 import { WorkspacePage } from "./pages/WorkspacePage";
 import { WorkspacesPage } from "./pages/WorkspacesPage";
 
@@ -17,6 +18,7 @@ export function App() {
             <Route path="/login" element={<LoginPage />} />
             <Route path="/register" element={<RegisterPage />} />
             <Route path="/invite/:token" element={<AcceptInvitePage />} />
+            <Route path="/s/:token" element={<SharedReportPage />} />
             <Route path="/" element={<RequireUser><WorkspacesPage /></RequireUser>} />
             <Route path="/w/:workspaceId" element={<RequireUser><WorkspacePage /></RequireUser>} />
             <Route path="/reports/:reportId" element={<RequireUser><ReportPage /></RequireUser>} />
