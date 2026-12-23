@@ -42,7 +42,7 @@ test("a guest opens a view link; after it is revoked the page says the link is g
   await links.getByRole("button", { name: "Revoke" }).click();
   await expect(links.getByRole("row").nth(1)).toContainText("Revoked");
 
-  await guest.page.reload();
+  // No reload: the open page is told live that the link was closed.
   await expect(guest.page.getByRole("heading", { name: "Link not available" })).toBeVisible();
   await expect(guest.page.getByText("Shared with the client")).toHaveCount(0);
   await guest.context.close();

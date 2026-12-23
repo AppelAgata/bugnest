@@ -278,3 +278,28 @@ export const GuestCommentInput = z.object({
   body: z.string().trim().min(1).max(2000),
 });
 export type GuestCommentInput = z.infer<typeof GuestCommentInput>;
+
+// ---------------------------------------------------------------------------
+// Live updates (Server-Sent Events)
+// ---------------------------------------------------------------------------
+
+/** Events on GET /api/reports/:id/events (members). */
+export const ReportStreamEvent = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("ready") }),
+  z.object({ type: z.literal("report.updated"), report: Report }),
+  z.object({ type: z.literal("comment.created"), comment: Comment }),
+  z.object({ type: z.literal("report.deleted") }),
+  /** Sent before the stream closes when the user is no longer allowed to see the report. */
+  z.object({ type: z.literal("access.lost") }),
+]);
+export type ReportStreamEvent = z.infer<typeof ReportStreamEvent>;
+
+/** Events on GET /api/shared/:token/events (guests). */
+export const SharedStreamEvent = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("ready") }),
+  z.object({ type: z.literal("report.updated"), report: SharedReport }),
+  z.object({ type: z.literal("comment.created"), comment: SharedComment }),
+  /** Sent before the stream closes when the link is revoked, expires or the report is deleted. */
+  z.object({ type: z.literal("link.closed") }),
+]);
+export type SharedStreamEvent = z.infer<typeof SharedStreamEvent>;

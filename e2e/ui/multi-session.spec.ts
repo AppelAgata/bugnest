@@ -43,7 +43,7 @@ test("an invite link sent to someone else does not work for me", async ({ seed, 
   await other.context.close();
 });
 
-test("two people change the same report: the second one is told and nothing is overwritten", async ({
+test("an edit form opened before someone else's change cannot overwrite it", async ({
   seed,
   page,
   browser,
@@ -51,7 +51,7 @@ test("two people change the same report: the second one is told and nothing is o
 }) => {
   await seed.user("owner");
   const ws = await seed.workspace();
-  const report = await seed.report(ws.id);
+  const report = await seed.report(ws.id, { title: "Original title" });
   const member = await openSecondSession(browser, baseURL!);
   const memberUser = await member.seed.user("member");
   await member.seed.accept((await seed.invite(ws.id, memberUser.email, "member")).token);
@@ -60,17 +60,24 @@ test("two people change the same report: the second one is told and nothing is o
   const memberView = new ReportPage(member.page);
   await ownerView.goto(report.id);
   await memberView.goto(report.id);
+  await expect(memberView.liveStatus).toHaveText("Live");
 
-  const saved = await ownerView.setStatus("fixed");
-  expect(saved.status()).toBe(200);
+  // The member opens the edit form, then the owner renames the report.
+  await memberView.editButton.click();
+  await ownerView.editButton.click();
+  await page.getByRole("form", { name: "Bug report" }).getByLabel("Title").fill("Owner's title");
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(ownerView.title).toHaveText("Owner's title");
 
-  // The member still sees version 1 and tries another change.
-  const refused = await memberView.setStatus("wont_fix");
-  expect(refused.status()).toBe(409);
+  // The member saves the old form: refused, with a warning.
+  const form = member.page.getByRole("form", { name: "Bug report" });
+  await form.getByLabel("Actual result").fill("Member's change");
+  const saved = member.page.waitForResponse((r) => r.request().method() === "PATCH");
+  await member.page.getByRole("button", { name: "Save changes" }).click();
+  expect((await saved).status()).toBe(409);
   await expect(memberView.conflictWarning).toBeVisible();
 
   await member.page.getByRole("button", { name: "Reload report" }).click();
-  await expect(memberView.status).toHaveValue("fixed");
-  await expect(memberView.conflictWarning).toHaveCount(0);
+  await expect(memberView.title).toHaveText("Owner's title");
   await member.context.close();
 });

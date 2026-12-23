@@ -1,4 +1,4 @@
-import { ReportStatus, type Member, type Report, type ReportUpdate } from "@bugnest/shared";
+import { ReportStatus, ReportStreamEvent, type Member, type Report, type ReportUpdate } from "@bugnest/shared";
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { api, ApiRequestError } from "../api";
@@ -6,7 +6,10 @@ import { ErrorMessage } from "../components/ErrorMessage";
 import { PRIORITY_LABEL, SEVERITY_LABEL, STATUS_LABEL, StatusBadge } from "../components/Labels";
 import { ReportForm } from "../components/ReportForm";
 import { ShareLinks } from "../components/ShareLinks";
+import { LiveBadge, useEventStream } from "../useEventStream";
 import { useLoad } from "../useLoad";
+
+const STREAM_TYPES = ["ready", "report.updated", "comment.created", "report.deleted", "access.lost"] as const;
 
 export function ReportPage() {
   const { reportId = "" } = useParams();
@@ -19,22 +22,70 @@ export function ReportPage() {
     ]);
     return { report, workspace, members };
   }, [reportId]);
-  const [editing, setEditing] = useState(false);
+  /** Version of the report when the edit form was opened, or null when not editing. */
+  const [editVersion, setEditVersion] = useState<number | null>(null);
+  const editing = editVersion !== null;
   const [error, setError] = useState<unknown>(null);
   const [conflict, setConflict] = useState(false);
+  const [gone, setGone] = useState<null | "deleted" | "access">(null);
+  const [commentsKey, setCommentsKey] = useState(0);
+
+  const live = useEventStream(`/api/reports/${reportId}/events`, STREAM_TYPES, ReportStreamEvent, (event) => {
+    switch (event.type) {
+      case "report.updated":
+        // Keep the newest version; an older event can arrive after our own save.
+        setState((prev) =>
+          prev.status === "ready" && event.report.version > prev.data.report.version
+            ? { status: "ready", data: { ...prev.data, report: event.report } }
+            : prev,
+        );
+        return;
+      case "comment.created":
+        setCommentsKey((k) => k + 1);
+        return;
+      case "report.deleted":
+        setGone("deleted");
+        return "close";
+      case "access.lost":
+        setGone("access");
+        return "close";
+    }
+  });
 
   if (state.status === "loading") return <p>Loading…</p>;
   if (state.status === "error") return <ErrorMessage error={state.error} />;
+  if (gone) {
+    return (
+      <section className="card narrow stack">
+        <h1>{gone === "deleted" ? "Report deleted" : "No access"}</h1>
+        <p role="alert">
+          {gone === "deleted"
+            ? "Someone deleted this report while you were viewing it."
+            : "You no longer have access to this report."}
+        </p>
+        <Link to="/">Go to your workspaces</Link>
+      </section>
+    );
+  }
   const data = state.data;
   const { report, workspace, members } = data;
   const canEdit = workspace.role !== "viewer";
 
-  async function update(change: Omit<ReportUpdate, "version">) {
+  /**
+   * Quick changes (status, assignee) use the version on screen, which live updates keep current.
+   * Form saves use the version from when the form was opened, so changes made by someone else
+   * in the meantime are never overwritten without a warning.
+   */
+  async function update(change: Omit<ReportUpdate, "version">, version = report.version) {
     setError(null);
     try {
-      const updated = await api.updateReport(report.id, { ...change, version: report.version });
-      setState({ status: "ready", data: { ...data, report: updated } });
-      setEditing(false);
+      const updated = await api.updateReport(report.id, { ...change, version });
+      setState((prev) =>
+        prev.status === "ready" && updated.version > prev.data.report.version
+          ? { status: "ready", data: { ...prev.data, report: updated } }
+          : prev,
+      );
+      setEditVersion(null);
     } catch (err) {
       if (err instanceof ApiRequestError && err.code === "version_conflict") setConflict(true);
       else setError(err);
@@ -48,7 +99,10 @@ export function ReportPage() {
       </p>
       <div className="row spread">
         <h1>{report.title}</h1>
-        <StatusBadge status={report.status} />
+        <span className="row">
+          <StatusBadge status={report.status} />
+          <LiveBadge status={live} />
+        </span>
       </div>
 
       {conflict && (
@@ -57,6 +111,7 @@ export function ReportPage() {
           <button
             onClick={() => {
               setConflict(false);
+              setEditVersion(null);
               reload();
             }}
           >
@@ -80,7 +135,7 @@ export function ReportPage() {
           </label>
           <AssigneeSelect report={report} members={members} onChange={(assigneeId) => update({ assigneeId })} />
           {!editing && (
-            <button className="secondary" onClick={() => setEditing(true)}>
+            <button className="secondary" onClick={() => setEditVersion(report.version)}>
               Edit report
             </button>
           )}
@@ -104,13 +159,18 @@ export function ReportPage() {
       )}
 
       {editing ? (
-        <ReportForm initial={report} submitLabel="Save changes" onCancel={() => setEditing(false)} onSubmit={update} />
+        <ReportForm
+          initial={report}
+          submitLabel="Save changes"
+          onCancel={() => setEditVersion(null)}
+          onSubmit={(input) => update(input, editVersion ?? report.version)}
+        />
       ) : (
         <ReportDetails report={report} />
       )}
 
       {canEdit && <ShareLinks reportId={report.id} />}
-      <Comments reportId={report.id} canComment={canEdit} />
+      <Comments reportId={report.id} canComment={canEdit} refreshKey={commentsKey} />
     </article>
   );
 }
@@ -172,8 +232,8 @@ function ReportDetails({ report }: { report: Report }) {
   );
 }
 
-function Comments({ reportId, canComment }: { reportId: string; canComment: boolean }) {
-  const [state, reload] = useLoad(() => api.comments(reportId), [reportId]);
+function Comments({ reportId, canComment, refreshKey }: { reportId: string; canComment: boolean; refreshKey: number }) {
+  const [state, reload] = useLoad(() => api.comments(reportId), [reportId, refreshKey]);
   const [body, setBody] = useState("");
   const [error, setError] = useState<unknown>(null);
 

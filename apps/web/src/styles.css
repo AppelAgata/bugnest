@@ -70,3 +70,6 @@ th, td { text-align: left; padding: 0.5rem; border-bottom: 1px solid var(--borde
 }
 .link-active { background: #dafbe1; color: #0f4d1d; }
 .link-expired, .link-revoked { background: #eaeef2; color: #24292f; }
+.live-live { background: #dafbe1; color: #0f4d1d; }
+.live-connecting { background: #fff8c5; color: #4d2d00; }
+.live-closed { background: #eaeef2; color: #24292f; }
