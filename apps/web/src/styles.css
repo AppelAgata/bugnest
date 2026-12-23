@@ -73,3 +73,9 @@ th, td { text-align: left; padding: 0.5rem; border-bottom: 1px solid var(--borde
 .live-live { background: #dafbe1; color: #0f4d1d; }
 .live-connecting { background: #fff8c5; color: #4d2d00; }
 .live-closed { background: #eaeef2; color: #24292f; }
+h3 { margin: 0; font-size: 1.05rem; }
+.test-cases > li p { margin: 0.25rem 0; }
+.test-cases ol { margin: 0.25rem 0; padding-left: 1.25rem; }
+.tc-positive { background: #dafbe1; color: #0f4d1d; }
+.tc-negative { background: #ffebe9; color: #82071e; }
+.tc-edge { background: #fff8c5; color: #4d2d00; }

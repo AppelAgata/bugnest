@@ -50,4 +50,15 @@ test.describe("accessibility (WCAG 2.1 AA, axe)", () => {
     expect(await axe(guest)).toEqual([]);
     await guestContext.close();
   });
+
+  test("AI draft review panel", async ({ page, seed }) => {
+    await seed.user("a11y");
+    const ws = await seed.workspace();
+    await page.goto(`/w/${ws.id}`);
+    await page.getByRole("button", { name: "Draft with AI" }).click();
+    await page.getByLabel("Describe the bug in your own words").fill("The cart total is wrong after a discount code.");
+    await page.getByRole("button", { name: "Generate draft" }).click();
+    await expect(page.getByRole("region", { name: "Review AI draft" })).toBeVisible();
+    expect(await axe(page)).toEqual([]);
+  });
 });

@@ -138,6 +138,8 @@ All endpoints return JSON. Errors use one shape: `{ error: { code, message } }`.
 
 ### Model
 
+> Implemented in M5: `apps/api/src/ai/`. The request uses `output_config.effort: "medium"` and server-side refusal fallbacks (`fallbacks: "default"`).
+
 - Model ID comes from the `AI_MODEL` environment variable. Default: `claude-opus-5-5`.
 - The evaluation (section 10) compares models. Switching to a cheaper model is a decision made from its results, not up front.
 - Refusals: check `stop_reason` before reading the output; enable server-side fallbacks.

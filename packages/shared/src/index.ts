@@ -25,6 +25,10 @@ export const ErrorCode = z.enum([
   "version_conflict",
   "last_owner",
   "rate_limited",
+  "ai_unavailable",
+  "ai_timeout",
+  "ai_refused",
+  "ai_invalid_output",
   "internal_error",
 ]);
 export type ErrorCode = z.infer<typeof ErrorCode>;
@@ -136,6 +140,21 @@ export type Priority = z.infer<typeof Priority>;
 export const ReportStatus = z.enum(["open", "in_progress", "fixed", "wont_fix", "closed"]);
 export type ReportStatus = z.infer<typeof ReportStatus>;
 
+export const TestCaseType = z.enum(["positive", "negative", "edge"]);
+export type TestCaseType = z.infer<typeof TestCaseType>;
+
+export const TestCaseInput = z.object({
+  title: z.string().trim().min(3).max(200),
+  preconditions: z.string().trim().max(500).nullable(),
+  steps: z.array(z.string().trim().min(1).max(500)).min(1).max(20),
+  expected: z.string().trim().min(1).max(1000),
+  type: TestCaseType,
+});
+export type TestCaseInput = z.infer<typeof TestCaseInput>;
+
+export const TestCase = TestCaseInput.extend({ id: z.string().min(1) });
+export type TestCase = z.infer<typeof TestCase>;
+
 const ReportFields = {
   title: z.string().trim().min(3).max(200),
   steps: z.array(z.string().trim().min(1).max(500)).min(1).max(30),
@@ -149,6 +168,9 @@ const ReportFields = {
 export const ReportInput = z.object({
   ...ReportFields,
   environment: ReportFields.environment.optional(),
+  testCases: z.array(TestCaseInput).max(20).optional(),
+  /** Set when the report was created from an AI draft. */
+  aiDraftId: z.string().min(1).optional(),
 });
 export type ReportInput = z.infer<typeof ReportInput>;
 
@@ -172,6 +194,9 @@ export const Report = z.object({
   status: ReportStatus,
   assignee: UserRef.nullable(),
   createdBy: UserRef,
+  testCases: z.array(TestCase),
+  /** True when the report started as an AI draft. */
+  fromAiDraft: z.boolean(),
   version: z.number().int(),
   createdAt: IsoDate,
   updatedAt: IsoDate,
@@ -303,3 +328,50 @@ export const SharedStreamEvent = z.discriminatedUnion("type", [
   z.object({ type: z.literal("link.closed") }),
 ]);
 export type SharedStreamEvent = z.infer<typeof SharedStreamEvent>;
+
+// ---------------------------------------------------------------------------
+// AI assistant
+// ---------------------------------------------------------------------------
+
+export const AiDraftInput = z.object({
+  description: z.string().trim().min(10).max(4000),
+  appName: z.string().trim().max(100).optional(),
+  environment: z.string().trim().max(200).optional(),
+});
+export type AiDraftInput = z.infer<typeof AiDraftInput>;
+
+/**
+ * What the assistant must return. The API checks every answer against this schema;
+ * an answer that does not match is rejected, never shown.
+ */
+export const AiDraftOutput = z.object({
+  report: z.object({
+    title: ReportFields.title,
+    steps: ReportFields.steps,
+    expected: ReportFields.expected,
+    actual: ReportFields.actual,
+    severity: Severity,
+    priority: Priority,
+    environment: ReportFields.environment,
+  }),
+  testCases: z.array(TestCaseInput).min(3).max(8),
+  /** Questions for the tester instead of invented details. */
+  missingInfo: z.array(z.string().trim().min(1).max(300)).max(10),
+  confidence: z.enum(["low", "medium", "high"]),
+});
+export type AiDraftOutput = z.infer<typeof AiDraftOutput>;
+
+export const AiProvider = z.enum(["fake", "anthropic"]);
+export type AiProvider = z.infer<typeof AiProvider>;
+
+export const AiDraft = z.object({
+  id: z.string().min(1),
+  output: AiDraftOutput,
+  provider: AiProvider,
+  model: z.string(),
+  createdAt: IsoDate,
+});
+export type AiDraft = z.infer<typeof AiDraft>;
+
+export const AiStatus = z.object({ provider: AiProvider, model: z.string() });
+export type AiStatus = z.infer<typeof AiStatus>;

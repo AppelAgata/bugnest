@@ -5,6 +5,7 @@ import { api } from "../api";
 import { useAuth } from "../auth";
 import { ErrorMessage } from "../components/ErrorMessage";
 import { SEVERITY_LABEL, STATUS_LABEL, StatusBadge } from "../components/Labels";
+import { AiDraftPanel } from "../components/AiDraftPanel";
 import { ReportForm } from "../components/ReportForm";
 import { useLoad } from "../useLoad";
 
@@ -33,7 +34,7 @@ export function WorkspacePage() {
 function Reports({ workspace }: { workspace: Workspace }) {
   const navigate = useNavigate();
   const [status, setStatus] = useState<ReportStatus | "">("");
-  const [creating, setCreating] = useState(false);
+  const [creating, setCreating] = useState<null | "manual" | "ai">(null);
   const [error, setError] = useState<unknown>(null);
   const [state] = useLoad(() => api.reports(workspace.id, status || undefined), [workspace.id, status]);
   const canEdit = workspace.role !== "viewer";
@@ -53,14 +54,22 @@ function Reports({ workspace }: { workspace: Workspace }) {
             ))}
           </select>
         </label>
-        {canEdit && !creating && <button onClick={() => setCreating(true)}>New report</button>}
+        {canEdit && !creating && (
+          <span className="actions">
+            <button onClick={() => setCreating("manual")}>New report</button>
+            <button className="secondary" onClick={() => setCreating("ai")}>
+              Draft with AI
+            </button>
+          </span>
+        )}
       </div>
 
-      {creating && (
+      {creating === "ai" && <AiDraftPanel workspaceId={workspace.id} onCancel={() => setCreating(null)} />}
+      {creating === "manual" && (
         <>
           <ReportForm
             submitLabel="Create report"
-            onCancel={() => setCreating(false)}
+            onCancel={() => setCreating(null)}
             onSubmit={async (input) => {
               setError(null);
               try {

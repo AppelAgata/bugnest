@@ -12,11 +12,14 @@ import {
   validatorCompiler,
   type ZodTypeProvider,
 } from "fastify-type-provider-zod";
+import { aiTimeoutMs, providerFromEnv } from "./ai/index.js";
+import type { DraftProvider } from "./ai/provider.js";
 import { loadUser } from "./auth.js";
 import type { Db } from "./db.js";
 import { HttpError } from "./errors.js";
 import { EventBus } from "./events.js";
 import { authRoutes } from "./routes/auth.js";
+import { aiRoutes } from "./routes/ai.js";
 import { eventRoutes } from "./routes/events.js";
 import { reportRoutes } from "./routes/reports.js";
 import { shareRoutes } from "./routes/share.js";
@@ -33,6 +36,10 @@ export type AppOptions = FastifyServerOptions & {
   /** Guest comments allowed per share link. Default: 20 per hour. */
   guestCommentLimiter?: RateLimiter;
   bus?: EventBus;
+  aiProvider?: DraftProvider;
+  aiTimeoutMs?: number;
+  /** AI drafts allowed per user. Default: 20 per hour. */
+  aiLimiter?: RateLimiter;
 };
 
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
@@ -40,6 +47,9 @@ const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 export async function buildApp(db: Db, opts: AppOptions = {}) {
   const { secureCookies = process.env.NODE_ENV === "production", loginLimiter = new LoginLimiter(), guestCommentLimiter = new RateLimiter(20, 60 * 60 * 1000),
     bus = new EventBus(),
+    aiProvider = providerFromEnv(),
+    aiTimeoutMs: timeoutMs = aiTimeoutMs(),
+    aiLimiter = new RateLimiter(20, 60 * 60 * 1000),
     ...fastifyOpts
   } =
     opts;
@@ -132,6 +142,7 @@ export async function buildApp(db: Db, opts: AppOptions = {}) {
   await app.register(reportRoutes, { prefix: "/api", db, bus });
   await app.register(shareRoutes, { prefix: "/api", db, bus, guestCommentLimiter });
   await app.register(eventRoutes, { prefix: "/api", db, bus });
+  await app.register(aiRoutes, { prefix: "/api", db, provider: aiProvider, timeoutMs, limiter: aiLimiter });
 
   return app;
 }

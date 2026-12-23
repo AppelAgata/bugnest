@@ -21,7 +21,7 @@ export default defineConfig({
       command: "node -e \"require('fs').rmSync('apps/api/e2e.db',{force:true})\" && npm run db:migrate -w @bugnest/api && npm run start -w @bugnest/api",
       url: `${API_URL}/api/health`,
       reuseExistingServer: !isCI,
-      env: { DATABASE_URL: "file:./e2e.db", PORT: "3000" },
+      env: { DATABASE_URL: "file:./e2e.db", PORT: "3000", AI_PROVIDER: "fake", AI_TIMEOUT_MS: "2000" },
     },
     {
       command: "npm run dev -w @bugnest/web",
