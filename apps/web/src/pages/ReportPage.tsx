@@ -5,6 +5,7 @@ import { api, ApiRequestError } from "../api";
 import { ErrorMessage } from "../components/ErrorMessage";
 import { PRIORITY_LABEL, SEVERITY_LABEL, STATUS_LABEL, StatusBadge } from "../components/Labels";
 import { ReportForm } from "../components/ReportForm";
+import { ShareLinks } from "../components/ShareLinks";
 import { useLoad } from "../useLoad";
 
 export function ReportPage() {
@@ -108,6 +109,7 @@ export function ReportPage() {
         <ReportDetails report={report} />
       )}
 
+      {canEdit && <ShareLinks reportId={report.id} />}
       <Comments reportId={report.id} canComment={canEdit} />
     </article>
   );
@@ -198,7 +200,8 @@ function Comments({ reportId, canComment }: { reportId: string; canComment: bool
           <ul className="list" aria-label="Comments">
             {state.data.map((c) => (
               <li key={c.id}>
-                <strong>{c.author?.name ?? "Deleted user"}</strong>{" "}
+                <strong>{c.author?.name ?? c.guestName ?? "Deleted user"}</strong>{" "}
+                {!c.author && c.guestName && <span className="badge">guest</span>}{" "}
                 <span className="muted">{new Date(c.createdAt).toLocaleString()}</span>
                 <p className="pre">{c.body}</p>
               </li>

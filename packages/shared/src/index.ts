@@ -24,6 +24,7 @@ export const ErrorCode = z.enum([
   "email_taken",
   "version_conflict",
   "last_owner",
+  "rate_limited",
   "internal_error",
 ]);
 export type ErrorCode = z.infer<typeof ErrorCode>;
@@ -184,7 +185,10 @@ export const ReportListQuery = z.object({
 export const Comment = z.object({
   id: Id,
   reportId: Id,
+  /** Null for guest comments and for deleted users. */
   author: UserRef.nullable(),
+  /** Set when the comment was written through a share link. */
+  guestName: z.string().nullable(),
   body: z.string(),
   createdAt: IsoDate,
 });
@@ -194,3 +198,83 @@ export const CommentInput = z.object({
   body: z.string().trim().min(1).max(5000),
 });
 export type CommentInput = z.infer<typeof CommentInput>;
+
+// ---------------------------------------------------------------------------
+// Share links
+// ---------------------------------------------------------------------------
+
+export const SharePermission = z.enum(["view", "comment"]);
+export type SharePermission = z.infer<typeof SharePermission>;
+
+export const ShareExpiry = z.enum(["1h", "1d", "7d"]);
+export type ShareExpiry = z.infer<typeof ShareExpiry>;
+
+export const SHARE_EXPIRY_MS: Record<ShareExpiry, number> = {
+  "1h": 60 * 60 * 1000,
+  "1d": 24 * 60 * 60 * 1000,
+  "7d": 7 * 24 * 60 * 60 * 1000,
+};
+
+export const ShareLinkInput = z.object({
+  permission: SharePermission,
+  expiresIn: ShareExpiry,
+});
+export type ShareLinkInput = z.infer<typeof ShareLinkInput>;
+
+export const ShareLinkState = z.enum(["active", "expired", "revoked"]);
+export type ShareLinkState = z.infer<typeof ShareLinkState>;
+
+/** A share link as members see it. The token is never listed. */
+export const ShareLink = z.object({
+  id: Id,
+  reportId: Id,
+  permission: SharePermission,
+  state: ShareLinkState,
+  expiresAt: IsoDate,
+  revokedAt: IsoDate.nullable(),
+  createdBy: UserRef,
+  createdAt: IsoDate,
+});
+export type ShareLink = z.infer<typeof ShareLink>;
+
+/** Returned once, when the link is created. */
+export const CreatedShareLink = ShareLink.extend({ token: z.string() });
+export type CreatedShareLink = z.infer<typeof CreatedShareLink>;
+
+/** What a guest sees: the report without ids of people or the workspace. */
+export const SharedReport = z.object({
+  title: z.string(),
+  steps: z.array(z.string()),
+  expected: z.string(),
+  actual: z.string(),
+  severity: Severity,
+  priority: Priority,
+  environment: z.string().nullable(),
+  status: ReportStatus,
+  createdAt: IsoDate,
+  updatedAt: IsoDate,
+});
+export type SharedReport = z.infer<typeof SharedReport>;
+
+export const SharedComment = z.object({
+  id: Id,
+  authorName: z.string(),
+  isGuest: z.boolean(),
+  body: z.string(),
+  createdAt: IsoDate,
+});
+export type SharedComment = z.infer<typeof SharedComment>;
+
+export const SharedView = z.object({
+  permission: SharePermission,
+  expiresAt: IsoDate,
+  report: SharedReport,
+  comments: z.array(SharedComment),
+});
+export type SharedView = z.infer<typeof SharedView>;
+
+export const GuestCommentInput = z.object({
+  guestName: z.string().trim().min(1).max(60),
+  body: z.string().trim().min(1).max(2000),
+});
+export type GuestCommentInput = z.infer<typeof GuestCommentInput>;

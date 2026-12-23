@@ -32,4 +32,22 @@ test.describe("accessibility (WCAG 2.1 AA, axe)", () => {
     await expect(page.getByRole("list", { name: "Comments" })).toBeVisible();
     expect(await axe(page)).toEqual([]);
   });
+
+  test("shared report page for guests", async ({ page, seed, browser, baseURL }) => {
+    await seed.user("a11y");
+    const ws = await seed.workspace();
+    const report = await seed.report(ws.id);
+    const res = await page.request.post(`/api/reports/${report.id}/share-links`, {
+      headers: { "x-requested-with": "bugnest" },
+      data: { permission: "comment", expiresIn: "1h" },
+    });
+    const { token } = await res.json();
+
+    const guestContext = await browser.newContext({ baseURL });
+    const guest = await guestContext.newPage();
+    await guest.goto(`/s/${token}`);
+    await expect(guest.getByRole("form", { name: "Guest comment" })).toBeVisible();
+    expect(await axe(guest)).toEqual([]);
+    await guestContext.close();
+  });
 });

@@ -33,8 +33,16 @@ export class ReportPage {
     return this.page.locator("dt", { hasText: label }).locator("+ dd");
   }
 
+  /**
+   * Changes the status and waits for the server's answer. Checking the select's value is not
+   * enough: the browser shows the new option before the PATCH request has finished.
+   */
   async setStatus(status: ReportStatus) {
+    const saved = this.page.waitForResponse(
+      (res) => res.request().method() === "PATCH" && /\/api\/reports\/[^/]+$/.test(res.url()),
+    );
     await this.status.selectOption(status);
+    return saved;
   }
 
   async comment(text: string) {

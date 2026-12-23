@@ -68,3 +68,5 @@ th, td { text-align: left; padding: 0.5rem; border-bottom: 1px solid var(--borde
 .visually-hidden {
   position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
 }
+.link-active { background: #dafbe1; color: #0f4d1d; }
+.link-expired, .link-revoked { background: #eaeef2; color: #24292f; }

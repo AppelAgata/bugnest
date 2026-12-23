@@ -17,8 +17,10 @@ import type { Db } from "./db.js";
 import { HttpError } from "./errors.js";
 import { authRoutes } from "./routes/auth.js";
 import { reportRoutes } from "./routes/reports.js";
+import { shareRoutes } from "./routes/share.js";
 import { workspaceRoutes } from "./routes/workspaces.js";
 import { LoginLimiter } from "./security/login-limiter.js";
+import { RateLimiter } from "./security/rate-limiter.js";
 
 export const VERSION = "0.1.0";
 
@@ -26,12 +28,14 @@ export type AppOptions = FastifyServerOptions & {
   /** Set the Secure flag on the session cookie. On by default in production. */
   secureCookies?: boolean;
   loginLimiter?: LoginLimiter;
+  /** Guest comments allowed per share link. Default: 20 per hour. */
+  guestCommentLimiter?: RateLimiter;
 };
 
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
 export async function buildApp(db: Db, opts: AppOptions = {}) {
-  const { secureCookies = process.env.NODE_ENV === "production", loginLimiter = new LoginLimiter(), ...fastifyOpts } =
+  const { secureCookies = process.env.NODE_ENV === "production", loginLimiter = new LoginLimiter(), guestCommentLimiter = new RateLimiter(20, 60 * 60 * 1000), ...fastifyOpts } =
     opts;
   const app = Fastify(fastifyOpts).withTypeProvider<ZodTypeProvider>();
 
@@ -119,6 +123,7 @@ export async function buildApp(db: Db, opts: AppOptions = {}) {
   await app.register(authRoutes, { prefix: "/api", db, limiter: loginLimiter, cookie: cookieOpts });
   await app.register(workspaceRoutes, { prefix: "/api", db });
   await app.register(reportRoutes, { prefix: "/api", db });
+  await app.register(shareRoutes, { prefix: "/api", db, guestCommentLimiter });
 
   return app;
 }

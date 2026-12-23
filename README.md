@@ -4,7 +4,7 @@
 
 A small bug-tracking workspace with an AI assistant that turns a rough bug description into a structured bug report and test cases. Built to be tested: roles, expiring share links, live updates across sessions, a REST API and an LLM feature with its own evaluation.
 
-**Status:** milestones M1–M2 done: accounts, workspaces, roles, invites, bug reports and comments, through a REST API and a web app. See the [design document](docs/DESIGN.md) for the full plan.
+**Status:** milestones M1–M3 done: accounts, workspaces, roles, invites, bug reports, comments and expiring share links, through a REST API and a web app. See the [design document](docs/DESIGN.md) for the full plan.
 
 ## Stack
 
@@ -57,7 +57,8 @@ npm run test:e2e       # starts the API and the web app, then runs Playwright
 | Permission matrix | `e2e/api/permissions.spec.ts` | 12 actions × 5 callers (owner, member, viewer, outsider, anonymous) |
 | UI | `e2e/ui` (Playwright, Page Objects) | Sign up, login redirects, reports, comments, what each role sees, deleting |
 | Multi-session | `e2e/ui/multi-session.spec.ts` | Owner invites, teammate joins from a second browser; two people edit the same report and the second gets a conflict warning |
-| Accessibility | `e2e/ui/a11y.spec.ts` | axe, WCAG 2.1 AA, on the login, workspace and report pages |
+| Share links | `e2e/api/share-links.spec.ts`, `e2e/ui/share-links.spec.ts`, `apps/api/test/share-links.test.ts` | Who can create and revoke links, guest view without ids or emails, guest comments, view-only links, revoked, expired and made-up tokens, rate limit |
+| Accessibility | `e2e/ui/a11y.spec.ts` | axe, WCAG 2.1 AA, on the login, workspace, report and shared report pages |
 
 Every test creates its own users and workspace through the API, so tests run in parallel and in any order. UI tests seed data with `page.request`, which shares cookies with the page, so the seeded user is already logged in.
 
@@ -71,6 +72,7 @@ Every test creates its own users and workspace through the API, so tests run in 
 - **CSRF header.** Every state-changing request must send `X-Requested-With: bugnest`. A cross-site form cannot add that header.
 - **Optimistic locking.** Each report has a `version`. An update with an old version returns 409, so two people editing at once cannot overwrite each other without noticing.
 - **Joining needs a click.** Opening an invite link changes nothing; the user presses "Join workspace". A GET request never changes data.
+- **Share links.** A member can share one report with someone who has no account: view only, or view and comment, for 1 hour, 1 day or 7 days. The token (256 bits) is shown once and stored only as a hash. Expired, revoked and made-up tokens all return the same 404. Shared responses send `Cache-Control: no-store` and `Referrer-Policy: no-referrer`, and guests see no ids or emails. Guest comments are limited to 20 per link per hour.
 - **Login lockout.** After 5 failed logins for an email within 15 minutes, login is refused with 429. A wrong password and an unknown email return the same answer.
 
 ## License

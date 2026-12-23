@@ -2,6 +2,10 @@ import {
   ApiError,
   Comment,
   CreatedInvite,
+  CreatedShareLink,
+  ShareLink,
+  SharedComment,
+  SharedView,
   CSRF_HEADER,
   CSRF_HEADER_VALUE,
   HealthResponse,
@@ -10,6 +14,8 @@ import {
   User,
   Workspace,
   type CommentInput,
+  type GuestCommentInput,
+  type ShareLinkInput,
   type InviteInput,
   type LoginInput,
   type RegisterInput,
@@ -93,6 +99,15 @@ export const api = {
   comments: (reportId: string) => request("GET", `/api/reports/${reportId}/comments`, z.array(Comment)),
   addComment: (reportId: string, input: CommentInput) =>
     request("POST", `/api/reports/${reportId}/comments`, Comment, input),
+
+  shareLinks: (reportId: string) => request("GET", `/api/reports/${reportId}/share-links`, z.array(ShareLink)),
+  createShareLink: (reportId: string, input: ShareLinkInput) =>
+    request("POST", `/api/reports/${reportId}/share-links`, CreatedShareLink, input),
+  revokeShareLink: (reportId: string, linkId: string) =>
+    request("DELETE", `/api/reports/${reportId}/share-links/${linkId}`, null),
+  shared: (token: string) => request("GET", `/api/shared/${encodeURIComponent(token)}`, SharedView),
+  addGuestComment: (token: string, input: GuestCommentInput) =>
+    request("POST", `/api/shared/${encodeURIComponent(token)}/comments`, SharedComment, input),
 };
 
 export function errorMessage(err: unknown): string {
