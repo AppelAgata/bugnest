@@ -4,7 +4,7 @@
 
 A small bug-tracking workspace with an AI assistant that turns a rough bug description into a structured bug report and test cases. Built to be tested: roles, expiring share links, live updates across sessions, a REST API and an LLM feature with its own evaluation.
 
-**Status:** milestones M1–M4 done: accounts, workspaces, roles, invites, bug reports, comments, expiring share links and live updates across sessions. The AI assistant (M5) is next. See the [design document](docs/DESIGN.md) for the full plan.
+**Status:** milestones M1–M5 done: accounts, roles, invites, bug reports, comments, expiring share links, live updates and the AI assistant. Evaluation of the assistant (M6) is next. See the [design document](docs/DESIGN.md) for the full plan.
 
 ## Stack
 
@@ -13,6 +13,7 @@ A small bug-tracking workspace with an AI assistant that turns a rough bug descr
 | API | Node.js, TypeScript, Fastify, zod |
 | Database | SQLite through Prisma (no install needed) |
 | Web | React, Vite |
+| AI | Claude API through the Anthropic TypeScript SDK, structured JSON output checked with zod |
 | Tests | Vitest (unit), Playwright (API and UI) |
 | CI | GitHub Actions |
 
@@ -38,6 +39,16 @@ npm run dev            # API on :3000, web app on http://localhost:5173
 
 API documentation (OpenAPI, generated from the zod schemas): http://localhost:3000/api/docs
 
+### AI assistant
+
+By default the app uses a **fake AI provider**: it returns predictable drafts and costs nothing. All tests and CI use it. To use Claude, set in `.env`:
+
+```bash
+AI_PROVIDER=anthropic
+AI_MODEL=claude-opus-5-5        # any Claude model id
+ANTHROPIC_API_KEY=...           # never commit this; .env is git-ignored
+```
+
 ## Tests and checks
 
 ```bash
@@ -59,7 +70,8 @@ npm run test:e2e       # starts the API and the web app, then runs Playwright
 | Multi-session | `e2e/ui/multi-session.spec.ts` | Owner invites, teammate joins from a second browser; two people edit the same report and the second gets a conflict warning |
 | Share links | `e2e/api/share-links.spec.ts`, `e2e/ui/share-links.spec.ts`, `apps/api/test/share-links.test.ts` | Who can create and revoke links, guest view without ids or emails, guest comments, view-only links, revoked, expired and made-up tokens, rate limit |
 | Live updates | `e2e/api/live-updates.spec.ts`, `e2e/ui/live-updates.spec.ts`, `apps/api/test/live-updates.test.ts` | Status changes and comments appear in another browser without reload; a removed member and a revoked guest are cut off at once; deleted report; no ids leak to guests; streams clean up after disconnect |
-| Accessibility | `e2e/ui/a11y.spec.ts` | axe, WCAG 2.1 AA, on the login, workspace, report and shared report pages |
+| AI assistant | `e2e/api/ai.spec.ts`, `e2e/ui/ai-draft.spec.ts`, `apps/api/test/ai.test.ts` | Who can use it; draft → edited report with test cases; timeout, refusal, invalid answer and outage each give a clear error; a draft cannot be reused or used in another workspace; the Claude provider is tested against a local stand-in server (request shape, refusal, cut-off answer) |
+| Accessibility | `e2e/ui/a11y.spec.ts` | axe, WCAG 2.1 AA, on the login, workspace, report, shared report and AI review pages |
 
 Every test creates its own users and workspace through the API, so tests run in parallel and in any order. UI tests seed data with `page.request`, which shares cookies with the page, so the seeded user is already logged in.
 
@@ -76,6 +88,10 @@ Every test creates its own users and workspace through the API, so tests run in 
 - **Share links.** A member can share one report with someone who has no account: view only, or view and comment, for 1 hour, 1 day or 7 days. The token (256 bits) is shown once and stored only as a hash. Expired, revoked and made-up tokens all return the same 404. Shared responses send `Cache-Control: no-store` and `Referrer-Policy: no-referrer`, and guests see no ids or emails. Guest comments are limited to 20 per link per hour.
 - **Live updates with Server-Sent Events.** Updates only go from server to browser, so SSE is enough and simpler than WebSockets. The bus sends only ids; each open stream loads the data itself and checks permissions again on every event, so a member removed from the workspace or a guest whose link is revoked stops getting data at once. The bus is in memory, which fits one server process; several processes would need a shared channel such as Postgres LISTEN/NOTIFY.
 - **No silent overwrite with live data.** Quick changes (status, assignee) use the latest version, which live updates keep current. A save from the edit form uses the version from when the form was opened, so if someone changed the report meanwhile, the save is refused with a warning.
+- **AI writes a draft, people decide.** The assistant returns a draft bug report, 3–8 test cases, questions about missing details and a confidence level. Nothing is saved until the user edits and confirms it. Reports made from a draft are marked.
+- **The answer is checked, not trusted.** The model is asked for JSON (structured outputs), and the API checks the answer against the same zod schema the app uses. An answer that does not fit is rejected with a clear message, never shown. The description is passed as data inside tags, and the prompt says to ignore instructions in it.
+- **Every AI call is stored**, failed ones too: input, output, model, tokens and time. This is the data set for the evaluation.
+- **Fake provider in tests.** Tests and CI never call the paid API. Markers in the text (`[fake:timeout]`, `[fake:refuse]`, ...) trigger each failure mode, so the error handling is tested end to end.
 - **Login lockout.** After 5 failed logins for an email within 15 minutes, login is refused with 429. A wrong password and an unknown email return the same answer.
 
 ## License
